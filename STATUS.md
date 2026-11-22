@@ -136,9 +136,25 @@ original Xbox Live menu using separate authenticated community profiles. On
 November 16, both rendered the other character; the user's sustained movement
 of character A appeared in the second client, with matching remote coordinates.
 Closing the second client removed its character while A stayed connected.
-This verification used two processes on one Windows PC. Internet hosting and
-cross-computer testing are still pending. Missions, combat, inventory, chat,
-parties and travel between areas are not implemented.
+This native verification used two processes on one Windows PC. On November 19,
+the service was deployed to an Ubuntu 24.04 host in Toronto. Two protocol clients
+from the development PC passed public TLS login, existing character/world loading,
+mutual spawn, movement, disconnect and invalid-credential checks. Native clients
+on different PCs remain unverified. The actual native Release game also connected
+through Xbox Live on November 19, displayed the migrated character A, and entered
+the Colony's 3rd Floor: Shopping Mall B. Two actual native clients on the same PC
+then connected through the Toronto host, rendered each other, and synchronized
+the user's sustained movement with identical local and remote coordinates.
+Closing the test client removed its entity while A stayed connected. Restarting
+the test client restored its saved character and rejoined the same lobby; both
+clients again held the correct remote entities and positions. Each adapter's
+established public TLS socket and the hosted service's matching connections were
+verified. The service and firewall survived a host reboot, and the public
+protocol character/world/movement checks passed afterward.
+On November 22, two native clients exchanged public chat through Toronto with
+the correct sender names and rendered speech bubbles in both directions. The
+standalone Windows launcher connected the saved character without Python.
+Missions, combat, inventory, parties and travel between areas are not implemented.
 
 Verified with the supported retail Xbox 360 executable and native Release build:
 
@@ -159,11 +175,42 @@ Verified with the supported retail Xbox 360 executable and native Release build:
 
 ### Shared community lobby
 
-The community server has a 16-player lobby limit (two native clients tested),
+The community server admits up to 100 players across seven isolated lobbies,
+with at most 16 in any lobby (two native clients tested). It provides
 separate character storage per account, one-time login tickets, a TLS listener
 and per-player private connection profiles. The loopback adapter checks the
 server's certificate fingerprint before sending the profile token. The original
 Xbox Live menu connects through that adapter; no Microsoft account is used.
+
+Players can instead use the standalone package built by `tools/build-online.ps1`.
+It includes the native client, GPU/runtime libraries and a Windows GUI with an
+embedded certificate-pinned TLS adapter. Import a private invitation, select the
+user's extracted game folder, click **Play online**, then choose **Xbox Live**.
+It remembers the invitation, folder and controller choice under
+`%LOCALAPPDATA%\PSU Community` with a private user ACL. A bundled invitation takes
+precedence over a previously saved account. See [player instructions](release/online/README.md).
+
+The administrator's `tools/Invite-CommunityPlayer.ps1` creates a separate account
+and a ZIP with its invitation, then triggers a server backup. It sends nothing;
+the host privately supplies that ZIP to its intended player. Its configuration,
+profiles and invitation packages remain in ignored `local/community/`.
+
+Public chat uses the original on-screen keyboard: **Tab** or controller **Back/View**,
+then menu directions/confirm and **OK**. Selecting **F1** sends the default greeting.
+The local community profile grants the disc's text-communication privilege at
+its specific chat call site. Direct physical-keyboard text input is not implemented.
+The server validates UTF-16 text, replaces supplied identities, limits bursts to
+five messages with one message/second refill, and relays only within the sender's
+ready lobby. Party/private channels and cut-in options are not relayed. Production
+logging does not record chat contents. Native ordinary bubbles and custom text
+were verified; shout/thought styles have not been visually verified.
+
+Daily state snapshots use SQLite's online backup API, retain the TLS identity,
+and pass an isolated restore/integrity check. The Linux timer retains 14 snapshots;
+the administrator's Windows task copies and verifies them via SSH, retaining 30.
+On November 22 the latest automatic server and PC jobs succeeded, and the newest
+backup restored three accounts and two characters. PC copies require the PC to
+be online with the administrator logged in. See [backup and restore](deploy/community/README.md#backups-and-recovery).
 
 Build the native client and GPU plugin, install Python 3.11 or newer, then create
 the first profile. Initial certificate generation also requires `cryptography`:
@@ -201,14 +248,22 @@ character databases remain under ignored `local/community/`. Preserve that state
 when moving the server. See [deployment instructions](deploy/community/README.md)
 for the Linux service and public endpoint configuration.
 
-Six community integration tests pass with `python ./tools/test-community-server.py`.
+Nine community tests pass with `python ./tools/test-community-server.py`.
 They cover account isolation and restart persistence, cross-account/replayed
 tickets, concurrent fragmented world loading, spawn/movement/disconnect/rejoin,
 invalid movement, adapter login, and wrong token/certificate rejection. The full
 capacity check connects 16 TLS protocol clients, verifies mutual spawn records,
 rejects a 17th player, and admits that player after a vacancy opens. This is a
-functional capacity test on the development PC, not a hosted performance test. Native
-verification additionally covered remote spawn, movement and removal, a nonzero
+functional capacity test. The additional 100-client TLS test verifies seven-room
+isolation, movement identity, capacity rejection, duplicate-account rejection,
+and vacancy reuse. All seven community tests and six probe tests passed on the
+hosted Linux VM as well as the development PC. Two additional chat tests pass on
+the development PC, covering real TLS echo/identity, malformed sender isolation,
+room boundaries, rate limits and text validation. Backup recovery tests and a
+compiled C# launcher transport test also pass; the latter covers character
+create/save/reload and wrong-token/certificate rejection. These are functional tests, not
+a sustained 100-player performance benchmark. Native verification additionally
+covered remote spawn, movement and removal, a nonzero
 local player ID, separate adapters, and launcher cleanup after game exit.
 
 Xbox remote avatars need `location[18] = 1` and a matching quest/zone/map in the
@@ -248,7 +303,7 @@ synthetic tests alone do not establish compatibility.
 
 The November 15 pause checkpoint has been superseded by the verified community
 lobby above. The latest machine-specific handoff is
-`local/network-resume-2026-11-16.md` (ignored by Git).
+`local/network-resume-2026-11-19.md` (ignored by Git).
 
 ### Compatibility repairs
 
@@ -280,6 +335,7 @@ Protocol investigation used the
 PSU packet layouts. Its supported PS2 discs differ from this Xbox disc. In
 particular, the Xbox area archives use big-endian `NMLB` data; PS2 archives cannot
 simply be substituted. Native lobby transfer and the local player's world record
-are verified, including remote players in two native clients. Internet latency
-and multi-computer compatibility still require testing. Archive/quest investigation also consulted
+are verified, including remote players in two native clients through a public
+host. Multi-computer compatibility and broader latency conditions still require
+testing. Archive/quest investigation also consulted
 [prettystellaruniverse](https://github.com/PSChuze/prettystellaruniverse).

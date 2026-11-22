@@ -1,0 +1,14 @@
+[Unit]
+Description=Verified PSU account and character backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /srv/psu-community/tools/community-backup.py create
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/psu-community
+# SQLite read-only WAL connections may need access to its shared-memory file.
+ReadWritePaths=/var/lib/psu-community

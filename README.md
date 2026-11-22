@@ -186,7 +186,15 @@ ReXGlue and Xenia notices are retained in [third_party/rexglue-LICENSE.txt](thir
 ## Experimental community network
 
 The original **Xbox Live** menu can now join a shared Colony lobby through a
-private community connection profile. Two native game clients have been verified
-joining, seeing each other, relaying movement and removing a disconnected player.
-This is an early lobby implementation; public hosting, missions, combat, chat and
-area transitions are still pending. See [network setup and verification](STATUS.md#network-mode).
+private community connection profile. Two native game clients on one PC have
+been verified through the public Toronto server: joining, seeing each other,
+relaying movement, disconnecting/rejoining, and exchanging named chat bubbles.
+The standalone online launcher and private invitation ZIPs let players connect
+without Python; see the [player instructions](release/online/README.md).
+Daily verified state backups and a separate PC copy are configured; see the
+[hosting and recovery instructions](deploy/community/README.md).
+
+The Ubuntu host has passed a 100-client functional test across seven lobbies.
+Sustained hosted capacity and native clients on different PCs remain unverified.
+Missions, combat, inventory, parties and travel between areas are not implemented.
+See [network setup and verification](STATUS.md#network-mode).

@@ -178,16 +178,16 @@ def load_character(client, account, raw):
     client.sendall(frame(0x021B, game_header(account, 0)))
 
 
-def probe_login(client, port, pending, database, world=None, identity=LOCAL_ACCOUNT, lobby=None):
+def probe_login(client, port, pending, database, world=None, identity=LOCAL_ACCOUNT, lobby=None, log=print):
     session = {"player": None}
     try:
-        _probe_login(client, port, pending, database, world, identity, lobby, session)
+        _probe_login(client, port, pending, database, world, identity, lobby, session, log)
     finally:
         if lobby is not None and session["player"] is not None:
             lobby.leave(session["player"])
 
 
-def _probe_login(client, port, pending, database, world, identity, lobby, session):
+def _probe_login(client, port, pending, database, world, identity, lobby, session, log):
     """Exercise login and the game-server handoff over loopback."""
     account = struct.pack("<I", 0x10000000 | secrets.randbits(24))
     key = None
@@ -200,7 +200,7 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
     client.sendall(greeting)
     for command, body in packets(client, lambda: game_account is not None, outgoing):
         length = len(body) + 8
-        print(f"PSU command {command:04x}, {length} bytes", flush=True)
+        log(f"PSU command {command:04x}, {length} bytes", flush=True)
         if command == 0x0B05:
             outgoing.acknowledge(body)
         elif command == 0x0219 and length == 100:
@@ -224,14 +224,14 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
         elif command == 0x020D and len(body) >= 44 and game_account is None:
             ticket = body[36:44]
             if not pending.redeem(ticket, identity):
-                print("Game session ticket was rejected", flush=True)
+                log("Game session ticket was rejected", flush=True)
                 return
             game_account = ticket[:4]
             marker = b"\x00\x01\x13\x00" + game_account + bytes(8)
             flags = struct.pack("<16s16s16sIII", b"PSU_VALUE_FLAG", b"PSU_BOOL_FLAG",
                                 b"PSU_TEMP_FLAG", 1, 1, 1)
             client.sendall(frame(0x0D05, bytes(4) + marker * 2 + flags))
-            print("Game session ticket accepted", flush=True)
+            log("Game session ticket accepted", flush=True)
         elif command == 0x0D06 and game_account is not None:
             marker = b"\x00\x01\x13\x00" + game_account + bytes(8)
             slots = [bytes(348) for _ in range(4)]
@@ -239,7 +239,7 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
                                               (game_account,)):
                 slots[slot] = character_slot(raw)
             client.sendall(frame(0x0D03, bytes(4) + marker * 2 + bytes(4) + b"".join(slots)))
-            print("Sent four character slots", flush=True)
+            log("Sent four character slots", flush=True)
         elif command == 0x0D02 and game_account is not None:
             # This Xbox disc sends a 316-byte body, including its initial
             # level block. Derive progression on the server when returning it.
@@ -255,7 +255,7 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
                 database.execute("INSERT INTO player_characters(account, slot, raw) VALUES (?, ?, ?) "
                                  "ON CONFLICT(account, slot) DO UPDATE SET raw = excluded.raw",
                                  (game_account, slot, body))
-            print(f"Saved development character in slot {slot + 1}", flush=True)
+            log(f"Saved development character in slot {slot + 1}", flush=True)
         elif command == 0x020B and game_account is not None:
             if len(body) != 44:
                 raise ValueError("Unexpected character selection length")
@@ -268,12 +268,12 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
                 raise ValueError("Selected character does not exist")
             selected = row[0]
             load_character(client, game_account, selected)
-            print(f"Sent initial load for slot {slot + 1}", flush=True)
+            log(f"Sent initial load for slot {slot + 1}", flush=True)
         elif command == 0x021C and game_account is not None:
             if selected is None or entered:
                 raise ValueError("Unexpected lobby entry request")
             if world is None:
-                print("Lobby entry requires --game-data pointing to extracted Xbox game data", flush=True)
+                log("Lobby entry requires --game-data pointing to extracted Xbox game data", flush=True)
                 continue
             entered = True
             local_id = 0
@@ -283,9 +283,11 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
                 local_id = session["player"].local_id
             outgoing.send([frame(cmd, data) for cmd, data in
                            world.lobby(game_account, character, game_header, local_id)])
-            print("Sent development lobby sequence", flush=True)
+            log("Sent development lobby sequence", flush=True)
         elif command in (0x0102, 0x0503, 0x0514) and session["player"] is not None:
             lobby.update(session["player"], command, body)
+        elif command == 0x0304 and session["player"] is not None:
+            lobby.chat(session["player"], body)
 
 
 def main():

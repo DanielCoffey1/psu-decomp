@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from psu_network_transport import HELLO, ACCEPTED, exact
 
@@ -21,6 +22,12 @@ TOOLS = Path(__file__).resolve().parent
 
 def request(command, body=b""):
     return struct.pack("<I", len(body) + 8) + struct.pack(">HBB", command, 2, 0) + body
+
+
+def chat_record(text, channel=0):
+    encoded = (text + "\0").encode("utf-16-le")
+    body = b"\xff" * 52 + bytes((0, 0, 0, len(encoded) // 2, channel, 0, 0, 0)) + encoded
+    return body + bytes((-len(body)) % 4)
 
 
 class Process:
@@ -196,9 +203,10 @@ class CommunityTests(unittest.TestCase):
         self.settings = [json.loads(path.read_text()) for path in self.paths]
         self.start()
 
-    def start(self):
+    def start(self, capacity=16):
         self.server = Process([TOOLS / "run-community-server.py", "--state-dir", self.state,
-                               "serve", "--game-data", self.root, "--port", "0"],
+                               "serve", "--game-data", self.root, "--port", "0",
+                               "--max-players", str(capacity)],
                               "Community server listening on ")
         self.addCleanup(self.server.close)
         for settings, path in zip(self.settings, self.paths):
@@ -209,6 +217,17 @@ class CommunityTests(unittest.TestCase):
         peer = game(self.settings[index])
         self.addCleanup(peer.close)
         return peer
+
+    def add_players(self, count):
+        for index in range(len(self.settings), count):
+            path = self.root / f"player-{index}.json"
+            subprocess.run([sys.executable, TOOLS / "run-community-server.py", "--state-dir", self.state,
+                            "add-player", "--profile", path], check=True, capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            settings = json.loads(path.read_text())
+            settings["port"] = self.server.port
+            self.paths.append(path)
+            self.settings.append(settings)
 
     def test_accounts_persist_independently(self):
         alice, bob = self.player(0), self.player(1)
@@ -223,6 +242,31 @@ class CommunityTests(unittest.TestCase):
         self.start()
         self.assertEqual(self.player(0).slots(), alice_slots)
         self.assertEqual(self.player(1).slots(), bob_slots)
+
+    def test_native_chat_echo_sender_and_survivor(self):
+        alice, bob = self.player(0), self.player(1)
+        for peer, name in ((alice, "Alice"), (bob, "Bob")):
+            peer.create(name)
+            peer.enter()
+            peer.move(0)
+        alice.until(0x0201)
+        bob.until(0x0201)
+        alice.send(0x0304, chat_record("Hello, Bob!"))
+        for peer in (alice, bob):
+            _, body, channel = peer.until(0x0304)
+            self.assertEqual(channel, 3)
+            self.assertEqual(struct.unpack_from("<H", body)[0], peer.local_id)
+            self.assertEqual(body[8:12], alice.account)
+            self.assertEqual(body[24:28], peer.account)
+            self.assertEqual(body[40:44], alice.account)
+            self.assertEqual(body[60:84].decode("utf-16-le"), "Hello, Bob!\0")
+        # Malformed UTF-16 terminates only its sender. The survivor can chat.
+        broken = bytearray(chat_record("x"))
+        broken[60:62] = b"\x00\xd8"
+        alice.send(0x0304, broken)
+        bob.until(0x0204)
+        bob.send(0x0304, chat_record("Still here"))
+        self.assertEqual(bob.until(0x0304)[1][40:44], bob.account)
 
     def test_ticket_cannot_cross_profiles_or_be_replayed(self):
         ticket = login(self.settings[0])
@@ -291,14 +335,7 @@ class CommunityTests(unittest.TestCase):
     def test_full_lobby_rejects_extra_player_and_reuses_vacancy(self):
         # Exercise real TLS sessions at the configured capacity. This verifies
         # protocol/account behavior, not native rendering or VPS performance.
-        for index in range(2, 17):
-            path = self.root / f"player-{index}.json"
-            subprocess.run([sys.executable, TOOLS / "run-community-server.py", "--state-dir", self.state,
-                            "add-player", "--profile", path], check=True, capture_output=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            settings = json.loads(path.read_text())
-            settings["port"] = self.server.port
-            self.settings.append(settings)
+        self.add_players(17)
         peers = []
         for index in range(16):
             peer = self.player(index)
@@ -325,6 +362,78 @@ class CommunityTests(unittest.TestCase):
         for peer in peers:
             self.assertEqual(peer.until(0x0201)[1][8:12], extra.account)
 
+    def test_100_players_are_isolated_into_native_sized_lobbies(self):
+        # Real authenticated TLS sessions verify admission, seven room
+        # boundaries and movement fan-out. This is not a sustained load test.
+        self.server.close()
+        self.start(capacity=100)
+        self.add_players(101)
+        peers = []
+        for index in range(100):
+            peer = self.player(index)
+            peer.create(f"Player {index}")
+            peer.enter()
+            peer.move(index)
+            self.assertEqual(peer.local_id, index % 16)
+            peers.append(peer)
+        groups = [peers[offset:offset + 16] for offset in range(0, 100, 16)]
+        for group in groups:
+            for peer in group:
+                expected = {other.account for other in group if other is not peer}
+                seen = {peer.until(0x0201)[1][8:12] for _ in expected}
+                self.assertEqual(seen, expected)
+        extra = self.player(100)
+        extra.create("Waiting player")
+        with self.assertRaises((ConnectionError, OSError)):
+            extra.enter()
+
+        for index, peer in enumerate(peers):
+            peer.move(1000 + index)
+        for group in groups:
+            for peer in group:
+                expected = {other.account for other in group if other is not peer}
+                seen = set()
+                while seen != expected:
+                    body = peer.until(0x0102)[1]
+                    self.assertIn(body[36:40], expected)
+                    x = struct.unpack_from("<f", body, 52)[0]
+                    if x >= 1000:
+                        sender = peers[int(x) - 1000]
+                        self.assertEqual(body[36:40], sender.account)
+                        self.assertEqual(struct.unpack_from("<I", body, 40)[0], sender.local_id)
+                        seen.add(sender.account)
+
+        departed = groups[-1].pop()
+        departed.close()
+        for peer in groups[-1]:
+            self.assertEqual(peer.until(0x0204)[1][36:40], departed.account)
+        # A free slot must not allow an account already in another room to join.
+        duplicate = self.player(0)
+        with self.assertRaises((ConnectionError, OSError)):
+            duplicate.enter()
+        extra = self.player(100)
+        extra.enter()
+        self.assertEqual(extra.local_id, departed.local_id)
+        extra.move(5000)
+        for peer in groups[-1]:
+            self.assertEqual(peer.until(0x0201)[1][8:12], extra.account)
+        groups[-1].append(extra)
+        for group in groups:
+            for peer in group:
+                expected = {other.account for other in group if other is not peer}
+                # Two round trips also drain posts queued while recv was
+                # waiting. Observe every packet to catch cross-room leakage.
+                for _ in range(2):
+                    peer.send(0x0D06, bytes(36))
+                    while True:
+                        command, body, _ = peer.receive()
+                        if command == 0x0D03:
+                            break
+                        if command == 0x0201:
+                            self.assertIn(body[8:12], expected)
+                        elif command in (0x0102, 0x0204):
+                            self.assertIn(body[36:40], expected)
+
     def test_bridge_login_and_invalid_credentials(self):
         bridge = Process([TOOLS / "psu_network_bridge.py", "--profile", self.paths[0], "--port", "0"],
                          "Network bridge listening on ")
@@ -344,6 +453,41 @@ class CommunityTests(unittest.TestCase):
             self.assertNotIn("Network bridge listening", result.stdout)
             self.assertNotIn(settings["token"], result.stdout + result.stderr)
         self.assertEqual(self.player(1).slots(), bytes(348 * 4))
+
+
+class ChatBoundaryTests(unittest.TestCase):
+    def test_room_isolation_limits_and_validation(self):
+        from psu_network_lobby import LobbyPool
+        class Sink:
+            def __init__(self): self.messages = []
+            def post(self, messages): self.messages.extend(messages)
+        pool = LobbyPool(lambda cmd, body: request(cmd, body), None, 17)
+        players = [pool.join(struct.pack("<I", i + 1), bytes(276), Sink()) for i in range(17)]
+        for player in players:
+            player.ready = True
+            player.chat_updated = 100
+        sender = players[0]
+        with patch("psu_network_lobby.time.monotonic", return_value=100):
+            for _ in range(5):
+                self.assertTrue(pool.chat(sender, chat_record("Public")))
+            self.assertFalse(pool.chat(sender, chat_record("Too fast")))
+        for player in players[:16]: self.assertEqual(len(player.outgoing.messages), 5)
+        self.assertEqual(players[16].outgoing.messages, [])
+        with patch("psu_network_lobby.time.monotonic", return_value=101):
+            self.assertTrue(pool.chat(sender, chat_record("Refilled")))
+            self.assertFalse(pool.chat(sender, chat_record("Party private", 1)))
+            self.assertFalse(pool.chat(sender, chat_record("   ")))
+        malformed = [bytes(63), chat_record("Hello")[:-1], chat_record("a\0b"), chat_record("a\nb"), chat_record("a" * 128)]
+        no_nul = bytearray(chat_record("x")); no_nul[62:64] = b"x\0"; malformed.append(no_nul)
+        for body in malformed:
+            with self.subTest(size=len(body)), self.assertRaises(ValueError):
+                pool.chat(sender, body)
+        self.assertEqual(len(sender.outgoing.messages), 6)
+        self.assertEqual(players[16].outgoing.messages, [])
+        sender.ready = False
+        self.assertFalse(pool.chat(sender, chat_record("Loading")))
+        pool.leave(sender)
+        self.assertFalse(pool.chat(sender, chat_record("Left")))
 
 
 if __name__ == "__main__":

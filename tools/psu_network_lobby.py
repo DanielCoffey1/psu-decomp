@@ -1,9 +1,11 @@
 """Small shared Colony lobby; all socket writes stay on their owning session."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import struct
 import threading
+import time
+import unicodedata
 
 from psu_network_world import WorldData
 
@@ -17,6 +19,8 @@ class Player:
     ready: bool = False
     position: tuple = (0.0, 280.0, -1452.0)
     direction: int = 0
+    chat_credit: float = 5.0
+    chat_updated: float = field(default_factory=time.monotonic)
 
     def user(self):
         return WorldData.user(self.account, self.character, self.local_id, self.position, self.direction)
@@ -92,6 +96,49 @@ class Lobby:
                 if other is not player and other.ready:
                     other.outgoing.post([packet])
 
+    def chat(self, player, body):
+        # Captured from the supported Xbox executable: 52 identity bytes,
+        # bubble/face/options/count, channel + 3 reserved bytes, then UTF-16LE.
+        # Count includes the terminator; the enclosing frame is padded to 4.
+        if len(body) < 64:
+            raise ValueError("Invalid lobby chat record")
+        count = body[55]
+        end = 60 + count * 2
+        if not 2 <= count <= 128 or len(body) != ((end + 3) & ~3):
+            raise ValueError("Invalid lobby chat length")
+        encoded = body[60:end]
+        if encoded[-2:] != b"\0\0":
+            raise ValueError("Unterminated lobby chat")
+        text = encoded[:-2].decode("utf-16-le")
+        if any(unicodedata.category(c).startswith("C") for c in text):
+            raise ValueError("Invalid lobby chat text")
+        if not text.strip() or body[56] != 0:
+            # Party chat is not implemented. Never expose it to public chat.
+            return False
+        # Only ordinary, shout and thought bubbles are supported here. Cut-in
+        # camera/expression commands need their own validation and tests.
+        if body[52] > 2 or body[53] != 0 or body[54] != 0:
+            return False
+        with self.lock:
+            if self.players.get(player.account) is not player or not player.ready:
+                return False
+            now = time.monotonic()
+            player.chat_credit = min(5.0, player.chat_credit + max(0, now - player.chat_updated))
+            player.chat_updated = now
+            if player.chat_credit < 1:
+                return False
+            player.chat_credit -= 1
+            options = bytes((body[52], 0, 0, count)) + bytes(4)
+            payload = options + encoded + bytes((-end) % 4)
+            sender = b"\x00\x01\x13\x00" + player.account + bytes(8)
+            actor = b"\x00\x00\x12\x00" + player.account + bytes(8)
+            for recipient in self.players.values():
+                if recipient.ready:
+                    destination = b"\x00\x01\x13\x00" + recipient.account + bytes(8)
+                    clean = struct.pack("<HH", recipient.local_id, 0) + sender + destination + actor + payload
+                    recipient.outgoing.post([self.frame(0x0304, clean)])
+            return True
+
     def leave(self, player):
         with self.lock:
             if self.players.get(player.account) is not player:
@@ -103,3 +150,58 @@ class Lobby:
                         body = (self.about(other, player) + player.account
                                 + struct.pack("<II", player.local_id, 100))
                         other.outgoing.post([self.frame(0x0204, body)])
+
+
+class LobbyPool:
+    """Admit accounts once and isolate each group to a native-sized lobby.
+
+    Local IDs are scoped to a lobby. Keeping that boundary also bounds movement
+    fan-out: a position update reaches at most 15 peers, even at 100 players.
+    Existing sessions stay in their room when another room gains a vacancy.
+    """
+
+    def __init__(self, frame, head, capacity=100):
+        if not 1 <= capacity <= 100:
+            raise ValueError("Community capacity must be between 1 and 100")
+        self.capacity = capacity
+        self.lock = threading.Lock()
+        self.rooms = [Lobby(frame, head, min(16, capacity - offset))
+                      for offset in range(0, capacity, 16)]
+        self.members = {}
+
+    def join(self, account, character, outgoing):
+        with self.lock:
+            if account in self.members:
+                raise ValueError("This player is already in the community")
+            if len(self.members) >= self.capacity:
+                raise ValueError("The community is full")
+            # Every join/leave goes through this lock; room occupancy cannot
+            # change between selection and admission.
+            room = next(room for room in self.rooms if len(room.players) < room.capacity)
+            player = room.join(account, character, outgoing)
+            self.members[account] = (player, room)
+            return player
+
+    def update(self, player, command, body):
+        with self.lock:
+            member = self.members.get(player.account)
+            if member is None or member[0] is not player:
+                return
+            room = member[1]
+        room.update(player, command, body)
+
+    def leave(self, player):
+        with self.lock:
+            member = self.members.get(player.account)
+            if member is None or member[0] is not player:
+                return
+            del self.members[player.account]
+            member[1].leave(player)
+
+    def chat(self, player, body):
+        with self.lock:
+            member = self.members.get(player.account)
+            if member is None or member[0] is not player:
+                return False
+            room = member[1]
+        return room.chat(player, body)

@@ -264,12 +264,17 @@ REX_EXTERN(sub_823ED4E0) {
   const auto caller = ctx.lr;
   const auto privilege = ctx.r4.u32;
   const auto allowed = ctx.r5.u32;
-  if ((caller == 0x82163BE0 || caller == 0x8239FDC8) && privilege == 254 && allowed &&
+  const bool multiplayer = (caller == 0x82163BE0 || caller == 0x8239FDC8) && privilege == 254;
+  // The disc's public text-chat gate uses this same helper via 825EE330.
+  // Only the local community profile has this synthetic communication right;
+  // there is no Microsoft account or remote Xbox privilege being changed.
+  const bool community_chat = caller == 0x825EE360 && privilege == 252 && ctx.r3.u32 == 0;
+  if ((multiplayer || community_chat) && allowed &&
       REXCVAR_GET(psu_network_dev_profile)) {
     REX_STORE_U32(allowed, 1);
     ctx.r3.u64 = 0;
     if (REXCVAR_GET(psu_trace_network))
-      REXLOG_INFO("PSU network: development profile multiplayer privilege granted");
+      REXLOG_INFO("PSU network: development profile privilege {} granted", privilege);
     return;
   }
   __imp__sub_823ED4E0(ctx, base);

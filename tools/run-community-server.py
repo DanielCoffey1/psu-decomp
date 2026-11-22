@@ -14,7 +14,7 @@ import ssl
 import struct
 import threading
 
-from psu_network_lobby import Lobby
+from psu_network_lobby import LobbyPool
 from psu_network_transport import HELLO, ACCEPTED, exact, certificate_pin
 from psu_network_world import WorldData
 
@@ -90,9 +90,9 @@ def serve(args):
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(args.state_dir / "server.pem", args.state_dir / "server.key")
     tickets = probe.Tickets()
-    lobby = Lobby(probe.frame, probe.game_header)
+    lobby = LobbyPool(probe.frame, probe.game_header, args.max_players)
     # Includes login and game sockets. A connection must authenticate promptly.
-    slots = threading.BoundedSemaphore(32)
+    slots = threading.BoundedSemaphore(args.max_players * 2 + 16)
 
     def session(raw):
         database_connection = None
@@ -108,7 +108,8 @@ def serve(args):
                     raise ValueError("Unknown player credential")
                 client.sendall(ACCEPTED)
                 identity = struct.pack("<I", row[0])
-                probe.probe_login(client, 15020, tickets, database_connection, world, identity, lobby)
+                probe.probe_login(client, 15020, tickets, database_connection, world, identity, lobby,
+                                  log=print if args.trace else lambda *a, **kw: None)
         except (OSError, ValueError, sqlite3.Error):
             # Never log authentication input, tokens, or player packet bodies.
             print("Closed a failed or disconnected community session", flush=True)
@@ -120,6 +121,7 @@ def serve(args):
 
     with socket.create_server((args.bind, args.port)) as listener:
         print(f"Community server listening on {listener.getsockname()[0]}:{listener.getsockname()[1]} (TLS)", flush=True)
+        print(f"Capacity: {args.max_players} players across {len(lobby.rooms)} lobbies; at most 16 per lobby", flush=True)
         while True:
             raw, _ = listener.accept()
             if not slots.acquire(blocking=False):
@@ -140,9 +142,14 @@ def main():
     server.add_argument("--game-data", type=Path, required=True)
     server.add_argument("--bind", default="127.0.0.1")
     server.add_argument("--port", type=int, default=15021)
+    server.add_argument("--max-players", type=int, default=100,
+                        help="Total simultaneous lobby players, 1-100 (up to 16 in each lobby)")
+    server.add_argument("--trace", action="store_true", help="Log protocol commands and sizes for debugging")
     args = parser.parse_args()
     if not (0 if args.command == "serve" else 1) <= args.port <= 65535:
         parser.error("Invalid port")
+    if args.command == "serve" and not 1 <= args.max_players <= 100:
+        parser.error("--max-players must be between 1 and 100")
     try:
         if args.command == "add-player":
             add_player(args)

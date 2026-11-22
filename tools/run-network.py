@@ -59,7 +59,8 @@ def launch(args):
                    "--user_data_root", str(runtime / "profile"), "--cache_root", str(runtime / "cache"),
                    "--log_file", str(runtime / (stamp + "-game.log")),
                    "--gpu_plugin", "psu", "--resolution", "720p", "--no-fullscreen",
-                   "--psu_network_dev_profile=true", f"--psu_network_bridge_port={args.bridge_port}"]
+                   "--psu_network_dev_profile=true", "--psu_keyboard_chat=true",
+                   f"--psu_network_bridge_port={args.bridge_port}"]
         if not args.controller:
             command.extend(["--mnk_mode", "--keybind_start", "Return", "--keybind_a", "Space",
                             "--keybind_b", "Backspace", "--keybind_x", "X", "--keybind_y", "P",

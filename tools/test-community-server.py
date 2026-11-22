@@ -260,6 +260,19 @@ class CommunityTests(unittest.TestCase):
             self.assertEqual(body[24:28], peer.account)
             self.assertEqual(body[40:44], alice.account)
             self.assertEqual(body[60:84].decode("utf-16-le"), "Hello, Bob!\0")
+        # Captured native physical-keyboard "Hi": count includes alignment
+        # padding as well as the terminator. It must not disconnect the player.
+        typed = bytes.fromhex(
+            "0000000000000000000000000000000000000000bfc8c4f20000000000000006"
+            "825fbab40000120003000010000000000000000000000004000000904800690000000000")
+        for padding in (bytes(2), b"\xfe\x7f"):
+            bob.send(0x0304, typed[:-2] + padding)
+            for peer in (alice, bob):
+                _, body, channel = peer.until(0x0304)
+                self.assertEqual(channel, 3)
+                self.assertEqual(body[40:44], bob.account)
+                self.assertEqual(body[52:], chat_record("Hi")[52:])
+        self.assertNotEqual(bob.slots(), bytes(348 * 4))
         # Malformed UTF-16 terminates only its sender. The survivor can chat.
         broken = bytearray(chat_record("x"))
         broken[60:62] = b"\x00\xd8"
@@ -477,7 +490,9 @@ class ChatBoundaryTests(unittest.TestCase):
             self.assertTrue(pool.chat(sender, chat_record("Refilled")))
             self.assertFalse(pool.chat(sender, chat_record("Party private", 1)))
             self.assertFalse(pool.chat(sender, chat_record("   ")))
-        malformed = [bytes(63), chat_record("Hello")[:-1], chat_record("a\0b"), chat_record("a\nb"), chat_record("a" * 128)]
+        malformed = [bytes(63), chat_record("Hello")[:-1], chat_record("a\0b"),
+                     chat_record("a\0\0"), chat_record("ab\0x"),
+                     chat_record("a\nb"), chat_record("a" * 128)]
         no_nul = bytearray(chat_record("x")); no_nul[62:64] = b"x\0"; malformed.append(no_nul)
         for body in malformed:
             with self.subTest(size=len(body)), self.assertRaises(ValueError):

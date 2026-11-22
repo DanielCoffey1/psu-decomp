@@ -134,11 +134,15 @@ Live** in the original menu. The standalone GUI chooses a free loopback port and
 must remain open while the game runs. Its player settings and logs are under
 `%LOCALAPPDATA%\PSU Community` with a private ACL.
 
-Public chat uses **Tab** (controller **Back/View**) to open the on-screen keyboard,
+Public chat supports **F6** to start typing in the lobby, **Enter** to send,
+**Backspace** to edit and **Esc** (or F6 again) to cancel. The online launchers
+enable the physical US keyboard path; clipboard paste and IME are not supported.
+Close game menus before starting text entry. **Tab** (controller **Back/View**)
+opens the alternative on-screen keyboard,
 I/J/K/L and Space (D-pad and A) to select letters, and **OK** to send. Choose
 **ESC** on that keyboard to cancel or **F1** for the default greeting. Only players
-in the same lobby receive messages. Physical-keyboard text entry and party/private
-chat are not implemented. Do not enable trace logging for routine play.
+in the same lobby receive messages. Party/private chat is not implemented.
+Do not enable trace logging for routine play.
 
 Before broader release, verify two different PCs can join, see movement and chat
 both ways, and disconnect/rejoin without disturbing the survivor. Same-PC native

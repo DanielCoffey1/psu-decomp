@@ -191,10 +191,10 @@ namespace PsuOnline {
                 string runtime = Path.Combine(storage, "players", profile.Identity()); Directory.CreateDirectory(runtime);
                 var args = new List<string> { "--game_data_root=" + data, "--user_data_root=" + Path.Combine(runtime, "profile"),
                     "--cache_root=" + Path.Combine(runtime, "cache"), "--log_file=" + Path.Combine(runtime, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-game.log"),
-                    "--gpu_plugin=psu", "--resolution=720p", "--no-fullscreen", "--psu_network_dev_profile=true", "--psu_network_bridge_port=" + bridge.Port };
+                    "--gpu_plugin=psu", "--resolution=720p", "--no-fullscreen", "--psu_network_dev_profile=true", "--psu_keyboard_chat=true", "--psu_network_bridge_port=" + bridge.Port };
                 if (!controller.Checked) args.AddRange(new[] { "--mnk_mode", "--keybind_start=Return", "--keybind_a=Space", "--keybind_b=Backspace", "--keybind_x=X", "--keybind_y=P", "--keybind_left_trigger=Q", "--keybind_right_trigger=E", "--keybind_rstick_press=V", "--keybind_dpad_up=I", "--keybind_dpad_down=K", "--keybind_dpad_left=J", "--keybind_dpad_right=L" });
                 game = Process.Start(new ProcessStartInfo(executable, PsuRelease.Settings.CommandLine(args)) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(executable) });
-                status.Text = "Connected. Choose Xbox Live in the game. Keep this launcher open while playing.";
+                status.Text = "Connected. Choose Xbox Live. In the lobby: F6 to type, Enter to send, Esc to cancel. Keep this launcher open while playing.";
                 await Task.Run(() => game.WaitForExit());
                 status.Text = game.ExitCode == 0 ? "Game closed. You can play again." : "The game stopped unexpectedly. Your server character is retained.";
             } catch (AuthenticationException) { status.Text = "Server identity did not match your invitation. Ask the host for an updated invitation."; }

@@ -195,15 +195,28 @@ and a ZIP with its invitation, then triggers a server backup. It sends nothing;
 the host privately supplies that ZIP to its intended player. Its configuration,
 profiles and invitation packages remain in ignored `local/community/`.
 
-Public chat uses the original on-screen keyboard: **Tab** or controller **Back/View**,
-then menu directions/confirm and **OK**. Selecting **F1** sends the default greeting.
-The local community profile grants the disc's text-communication privilege at
-its specific chat call site. Direct physical-keyboard text input is not implemented.
+Public chat supports physical US keyboard input: **F6** in the loaded lobby,
+type, **Enter** to send, **Backspace** to edit, **Esc** or F6 again to cancel.
+Sending/cancelling restores the keyboard game controls. Focus changes release
+held keys and preserve the editor. Clipboard paste and IME are not implemented.
+Both online launchers enable this path. Two packaged native clients exchanged
+typed "Hi" and "Yo!" through Toronto on November 22, with correct sender names
+on the other client. Repeated letters, Shift/punctuation, Backspace, cancelling,
+focus changes and returning to normal game menus were also verified.
+The original on-screen keyboard remains available via **Tab** or controller
+**Back/View**, then menu directions/confirm and **OK**. Selecting **F1** sends
+the default greeting. The local community profile grants the disc's
+text-communication privilege at its specific chat call site. A scoped HidReadKeys
+adapter supplies queued press/release reports to this disc's native editor.
 The server validates UTF-16 text, replaces supplied identities, limits bursts to
 five messages with one message/second refill, and relays only within the sender's
 ready lobby. Party/private channels and cut-in options are not relayed. Production
 logging does not record chat contents. Native ordinary bubbles and custom text
 were verified; shout/thought styles have not been visually verified.
+The parser accepts the native keyboard's rounded text count and discards its
+uninitialized alignment bytes before relaying canonical text. Captured packets
+with zero and nonzero padding pass the TLS regression test; malformed text,
+embedded NULs and identity spoofing remain rejected or rewritten.
 
 Daily state snapshots use SQLite's online backup API, retain the TLS identity,
 and pass an isolated restore/integrity check. The Linux timer retains 14 snapshots;

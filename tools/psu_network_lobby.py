@@ -107,6 +107,14 @@ class Lobby:
         if not 2 <= count <= 128 or len(body) != ((end + 3) & ~3):
             raise ValueError("Invalid lobby chat length")
         encoded = body[60:end]
+        # The physical-keyboard path rounds the count up to an even number
+        # of UTF-16 units, including one uninitialized unit for alignment.
+        # Discard that unit only after a terminator in its expected position;
+        # never relay its contents or accept embedded NULs elsewhere.
+        if count % 2 == 0 and encoded[-4:-2] == b"\0\0":
+            encoded = encoded[:-2]
+            count -= 1
+            end -= 2
         if encoded[-2:] != b"\0\0":
             raise ValueError("Unterminated lobby chat")
         text = encoded[:-2].decode("utf-16-le")

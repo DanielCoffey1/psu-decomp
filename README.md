@@ -189,6 +189,7 @@ The original **Xbox Live** menu can now join a shared Colony lobby through a
 private community connection profile. Two native game clients on one PC have
 been verified through the public Toronto server: joining, seeing each other,
 relaying movement, disconnecting/rejoining, and exchanging named chat bubbles.
+In the lobby, press **F6** to type, **Enter** to send, or **Esc** to cancel.
 The standalone online launcher and private invitation ZIPs let players connect
 without Python; see the [player instructions](release/online/README.md).
 Daily verified state backups and a separate PC copy are configured; see the

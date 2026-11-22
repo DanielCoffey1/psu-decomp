@@ -16,11 +16,17 @@ with .NET Framework 4.8 and a compatible GPU is required. Game data is not inclu
 Keyboard: Enter = Start, Space = confirm, Backspace = back, I/J/K/L = menu
 directions, WASD = movement. Select Use a controller before Play for controller input.
 
-Lobby chat: press Tab (or the controller's Back/View button) to open the game's
+Lobby chat: press **F6** in the lobby, type your message, then **Enter** to send.
+Use **Backspace** to edit and **Esc** (or F6 again) to cancel. Typing temporarily
+captures keyboard game controls; sending or cancelling restores them. US keyboard
+letters, numbers and punctuation are supported; clipboard paste and IME input are
+not implemented. Start typing only after the lobby has loaded and menus are closed.
+
+Alternatively, press Tab (or the controller's Back/View button) to open the game's
 on-screen keyboard. Use I/J/K/L and Space (or the D-pad and A) to select letters,
 then select OK to send. Select ESC to cancel. Choose F1 on that keyboard to send
 the default "Hello" shortcut. Messages appear to players in your current lobby.
-Direct typing with a physical keyboard and party/private chat are not supported yet.
+Party/private chat is not supported yet.
 
 Your invitation signs in as your player. Share it only with its intended owner.
 Settings, imported invitations and client logs are stored privately under

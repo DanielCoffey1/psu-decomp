@@ -9,6 +9,9 @@
 #include <unordered_map>
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include "keyboard_taps.h"
+
+REXCVAR_DECLARE(bool, psu_keyboard_chat);
 
 REXCVAR_DEFINE_BOOL(psu_trace_runtime, false, "PSU", "Trace file opens, save operations and slow waits");
 REXCVAR_DEFINE_BOOL(psu_trace_network, false, "PSU",
@@ -71,6 +74,25 @@ PSU_NETWORK_IMPORT(XamUserGetXUID)
 PSU_NETWORK_IMPORT(XamUserReadProfileSettings)
 
 #undef PSU_NETWORK_IMPORT
+
+REX_EXTERN(__imp__HidReadKeys) {
+  // This disc's wrapper passes a 20-byte keyboard state at r5 and its raw
+  // usage array at r4. It expands the 8-byte report into native key codes.
+  // STATUS_PENDING becomes ERROR_EMPTY, preserving held keys between events.
+  if (REXCVAR_GET(psu_network_dev_profile) && REXCVAR_GET(psu_keyboard_chat) &&
+      ctx.lr == 0x82650374 && ctx.r3.u32 == 0 && ctx.r4.u32 == ctx.r5.u32 + 2 && ctx.r5.u32) {
+    uint8_t report[8]{};
+    if (ReadPsuKeyboardReport(report)) {
+      std::memcpy(base + ctx.r5.u32, report, sizeof(report));
+      ctx.r3.u64 = 0;
+    } else {
+      ctx.r3.u64 = 0x103;
+    }
+    return;
+  }
+  static auto* original = Original("__imp__HidReadKeys");
+  original(ctx, base);
+}
 
 REX_EXTERN(__imp__NetDll_connect) {
   static auto* original = Original("__imp__NetDll_connect");

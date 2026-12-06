@@ -32,6 +32,10 @@ Your invitation signs in as your player. Share it only with its intended owner.
 Settings, imported invitations and client logs are stored privately under
 %LOCALAPPDATA%\PSU Community. Give each player their own invitation.
 
-This is an experimental community lobby. Missions, combat, parties, inventory
-and travel between areas are not implemented. Character names/appearance persist;
-world position and gameplay progression do not.
+This is experimental community play. With the updated host, you can travel
+between supported areas and enter Evacuation or Annihilation alone through the
+Colony fourth-floor Linear Line counter. Walk back through the mission entrance
+to return. Evacuation's entry crystal can be activated; other crystals and
+transfers are not implemented yet. Combat, mission rewards, inventory progression and multiplayer parties
+are not implemented. Character names/appearance persist; world position and
+gameplay progression do not.

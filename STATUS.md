@@ -154,7 +154,50 @@ protocol character/world/movement checks passed afterward.
 On November 22, two native clients exchanged public chat through Toronto with
 the correct sender names and rendered speech bubbles in both directions. The
 standalone Windows launcher connected the saved character without Python.
-Missions, combat, inventory, parties and travel between areas are not implemented.
+On November 26, the local native client entered Evacuation and the user confirmed
+sustained movement. The same session then entered Annihilation and returned to
+the Colony through its entrance. Colony floor travel was also confirmed in the
+native client. The initial solo-party packet now uses the disc's unset mission
+result sentinels; zero had incorrectly triggered the success script and locked
+controls. Travel requests use their own client sequence, independent of the
+server's load counters, fixing the black screen on mission exit.
+
+Eleven community integration tests cover independent request sequences, private
+counter/mission instances for two accounts (including nonzero lobby IDs), both
+mission choices, condition/flag snapshots, return/cancellation, bounded mission
+work acknowledgements, and the existing lobby functionality. Six probe tests
+also pass. Mission combat, rewards, inventory progression and multiplayer parties
+are not implemented; this verifies entry and return, not mission completion.
+
+The travel/solo-entry server update was deployed to Toronto on November 26 after
+all 17 tests passed on Ubuntu. Public TLS tests with both existing accounts and
+the actual disc archives passed counter entry, both mission choices, sequential
+entry/return, floor travel and private mission chat; stored characters were
+unchanged. A verified state backup was copied to the PC before deployment.
+On November 29, the native Release client entered Evacuation through Toronto;
+the user confirmed movement and return to the Colony, also observed in-game.
+Existing online clients work with this server update without a client replacement.
+
+Local November 29 testing also verified Evacuation's entry crystal activation
+and its transfer menu. The server handles the observed `0F0A` interaction using
+an explicit object identity check and an authenticated `1213` response. Only
+that entry crystal is supported so far. Each accepted mission owns its object
+state; block loads restore it and a new run resets it. The `1212` snapshot is now
+exactly 384 words, as required by Xbox handlers `8221B4F0` and `823D3410`; the
+previous 2400-byte placeholder was rejected. Integration checks cover forged
+object identities, repeat activation, private instances, block snapshots and
+new-run reset. This object update was deployed to Toronto on November 29 after
+all 11 community and six probe tests passed locally and on Ubuntu. Public tests
+with the real archives passed activation, block snapshot persistence, new-run
+reset and isolation; saved characters were unchanged. The pre-deployment backup
+was verified on the host and copied to the PC, where an isolated restore passed
+for three accounts and two characters. Native crystal activation is verified
+locally; the hosted crystal checks used protocol clients.
+
+Enemies visibly spawn in the first Evacuation room, but attack messages (`0E00`)
+are not resolved by the server. Native captures show condition IDs 7–11 paired
+with attacker IDs `0x407`–`0x40B`; do not apply the PS2 reference's ID offsets to
+this Xbox build. Equipment, authoritative damage, drops and rewards remain next.
 
 Verified with the supported retail Xbox 360 executable and native Release build:
 
@@ -316,7 +359,7 @@ synthetic tests alone do not establish compatibility.
 
 The November 15 pause checkpoint has been superseded by the verified community
 lobby above. The latest machine-specific handoff is
-`local/network-resume-2026-11-19.md` (ignored by Git).
+`local/NETWORK-RESUME.md` (ignored by Git).
 
 ### Compatibility repairs
 

@@ -11,6 +11,8 @@ import struct
 import time
 import threading
 
+from psu_network_travel import Travel
+
 
 LOCAL_ACCOUNT = struct.pack("<I", 0x10000001)
 
@@ -195,6 +197,7 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
     selected = None
     entered = False
     outgoing = Outgoing(client)
+    travel = None
     greeting = frame(0x0202, b"\xff\xff" + bytes(34) + account + bytes(128))
     client.settimeout(10)
     client.sendall(greeting)
@@ -281,6 +284,7 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
             if lobby is not None:
                 session["player"] = lobby.join(game_account, character, outgoing)
                 local_id = session["player"].local_id
+                travel = Travel(world, lobby, session["player"], frame, game_header, log)
             outgoing.send([frame(cmd, data) for cmd, data in
                            world.lobby(game_account, character, game_header, local_id)])
             log("Sent development lobby sequence", flush=True)
@@ -288,6 +292,8 @@ def _probe_login(client, port, pending, database, world, identity, lobby, sessio
             lobby.update(session["player"], command, body)
         elif command == 0x0304 and session["player"] is not None:
             lobby.chat(session["player"], body)
+        elif travel is not None:
+            travel.handle(command, body)
 
 
 def main():

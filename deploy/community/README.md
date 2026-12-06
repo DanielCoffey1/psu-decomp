@@ -13,6 +13,18 @@ names. Native clients on different PCs and sustained hosted load remain unverifi
 The deployed service and firewall also survived a full host reboot, followed by
 successful public character/world/movement checks using the migrated accounts.
 
+On November 26, area travel and initial solo mission entry/return were deployed.
+All 11 community and six probe tests passed on Ubuntu before activation. Public
+tests using existing accounts and real archives verified both missions, return,
+floor travel and mission isolation without changing saved characters. On
+November 29, the native Release client also entered Evacuation through Toronto;
+the user confirmed movement and return to the Colony. Entry-crystal activation
+and the object-snapshot correction were also deployed on November 29 after all
+17 tests passed locally and on Ubuntu. Public protocol checks verified activation,
+state across block changes, reset for a new mission and isolation between solo
+instances. Native crystal activation was verified locally. A fresh state backup
+was verified on the host and copied to the PC, including an isolated restore.
+
 The default total capacity is 100, configurable with `serve --max-players N`
 (1-100). Each lobby contains at most 16 players. Players fill available rooms in
 order; friends cannot yet choose or switch rooms. Existing players stay in their
@@ -27,11 +39,17 @@ Place these source files in `/srv/psu-community/tools/`:
 - `run-network-probe.py`
 - `psu_network_world.py`
 - `psu_network_lobby.py`
+- `psu_network_travel.py`
 - `psu_network_transport.py`
 - `community-backup.py`
 
-The server currently needs only the user's extracted
-`DATA/Quest/xf_qe_off_extra_lobby01.afs` under `/srv/psu-community/game/`.
+The server needs these archives from the user's extracted disc, in
+`/srv/psu-community/game/DATA/Quest/`:
+
+- `xf_qe_off_extra_lobby01.afs` (lobby areas)
+- `xf_qe_blank.afs` and `fa_qe_table0000.afs` (Linear Line counter)
+- `xf_qe_off_fm_000_0.afs` and `xf_qe_off_fm_001_0.afs` (initial solo missions)
+
 No native executable, GPU plugin, entire disc image or client cache is needed on
 the server. Game assets are not included in the repository.
 
@@ -149,9 +167,10 @@ both ways, and disconnect/rejoin without disturbing the survivor. Same-PC native
 clients through the public host, character persistence and reboot recovery have
 passed; sustained real-player load remains to be measured.
 
-The current lobby has placeholder level-one statistics and no implemented
-inventory, combat, missions, parties or travel between areas. Character creation
-persists; world position/progression do not persist. This is a development service.
+The current service has placeholder level-one statistics. Area travel and initial
+solo mission entry/return are implemented; inventory progression, combat, rewards
+and multiplayer parties are not. Character creation persists; world position and
+gameplay progression do not persist. This is a development service.
 
 ## Backups and recovery
 

@@ -197,5 +197,12 @@ Daily verified state backups and a separate PC copy are configured; see the
 
 The Ubuntu host has passed a 100-client functional test across seven lobbies.
 Sustained hosted capacity and native clients on different PCs remain unverified.
-Missions, combat, inventory, parties and travel between areas are not implemented.
+Area travel and initial solo mission entry are implemented. Native local tests
+verified Colony floor travel, entering Evacuation with movement, starting
+Annihilation, and returning to the Colony. On November 29, the native client also
+entered Evacuation, moved, and returned through the public Toronto server.
+Evacuation's entry crystal activation is also deployed, verified in the local
+native client and through public protocol checks. Its state stays within that
+mission run. Combat, rewards, inventory progression and multiplayer
+parties are not implemented; missions are not yet completable online.
 See [network setup and verification](STATUS.md#network-mode).
